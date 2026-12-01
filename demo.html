@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rubik's Cube Solver — Interactive Demo</title>
+<style>
+  :root {
+    --bg: #0e1116;
+    --surface: #171c24;
+    --surface-2: #1e2530;
+    --border: #2a3242;
+    --text: #e8ecf1;
+    --muted: #9aa5b5;
+    --accent: #6ea8fe;
+    --accent-soft: rgba(110, 168, 254, 0.14);
+    --good: #4ade80;
+    --radius: 14px;
+    --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; justify-content: space-between; }
+  h1 { font-size: 26px; line-height: 1.2; margin: 0; letter-spacing: -0.01em; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); margin: 6px 0 0; font-size: 14px; max-width: 640px; }
+  .score-badge {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 16px;
+    text-align: right;
+    min-width: 190px;
+  }
+  .score-badge .label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .score-badge .value { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .score-badge .note { font-size: 11px; color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; margin-top: 22px; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .stage { position: relative; min-height: 420px; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; max-height: 460px; cursor: grab; touch-action: none; }
+  canvas:active { cursor: grabbing; }
+  .fadeable { transition: opacity 0.22s var(--ease), transform 0.22s var(--ease); }
+  .fading { opacity: 0; transform: translateY(6px); }
+  .transport { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  button {
+    font: inherit; color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: background 0.15s var(--ease), border-color 0.15s var(--ease), opacity 0.15s var(--ease), transform 0.1s var(--ease);
+  }
+  button:hover:not(:disabled) { background: #273041; border-color: #3a465e; }
+  button:active:not(:disabled) { transform: scale(0.97); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #0b1220; font-weight: 650; }
+  button.primary:hover:not(:disabled) { background: #8ab8ff; }
+  .progress { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-top: 14px; }
+  .progress > div {
+    height: 100%; width: 100%;
+    background: var(--accent);
+    transform-origin: left center;
+    transform: scaleX(0);
+    transition: transform 0.18s linear;
+    border-radius: 999px;
+  }
+  .readout { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; min-height: 24px; }
+  .readout .now { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .readout .now:empty::before { content: "—"; color: var(--muted); }
+  .readout .step { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .moves { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; min-height: 64px; align-content: flex-start; }
+  .move {
+    font-size: 13px; font-variant-numeric: tabular-nums;
+    padding: 3px 8px; border-radius: 7px;
+    background: var(--surface-2); border: 1px solid transparent;
+    color: var(--muted);
+    transition: background 0.18s var(--ease), color 0.18s var(--ease), border-color 0.18s var(--ease);
+  }
+  .move.done { color: var(--text); }
+  .move.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text); font-weight: 650; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { min-width: 56px; text-align: center; }
+  .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); font-weight: 650; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  .stat {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    min-height: 66px;
+  }
+  .stat .label { font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+  .stat .value { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .stat .hint { font-size: 11px; color: var(--muted); }
+  .section-title { font-size: 13px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+  .about { margin-top: 18px; }
+  .about p { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
+  .about p:last-child { margin-bottom: 0; }
+  .about code { color: var(--text); background: var(--surface-2); padding: 1px 6px; border-radius: 6px; font-size: 13px; }
+  footer { margin-top: 18px; color: var(--muted); font-size: 12px; }
+  @media (prefers-reduced-motion: reduce) {
+    .fadeable, button, .move, .progress > div { transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Rubik's Cube Solver <span>— interactive demo</span></h1>
+      <p class="sub">Kociemba two-phase search, three axes, deterministic node budget. Drag the cube to orbit it. This page only plays back the practice set and the shipped solver's answers — the graded program is <code>main.ts</code>.</p>
+    </div>
+    <div class="score-badge">
+      <div class="label">Practice set score</div>
+      <div class="value" id="totalScore">0</div>
+      <div class="note">house baseline: 564,967 &middot; 10 cubes</div>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="stage fadeable" id="stage">
+        <canvas id="cube" width="640" height="640" role="img" aria-label="3D Rubik's cube"></canvas>
+      </div>
+      <div class="transport">
+        <button id="btnScramble" type="button">Scramble</button>
+        <button id="btnSolve" type="button" class="primary">Solve</button>
+        <button id="btnPlay" type="button">Pause</button>
+        <button id="btnStep" type="button">Step</button>
+        <button id="btnReset" type="button">Reset view</button>
+      </div>
+      <div class="progress"><div id="bar"></div></div>
+      <div class="readout">
+        <span class="now" id="nowMove"></span>
+        <span class="step" id="stepLabel"></span>
+      </div>
+      <div class="moves fadeable" id="moveList"></div>
+    </section>
+
+    <section class="card">
+      <h2 class="section-title">Practice instance</h2>
+      <div class="chips" id="chips"></div>
+      <div class="stats fadeable" id="stats">
+        <div class="stat"><div class="label">Solution</div><div class="value" id="statLen">–</div><div class="hint">moves</div></div>
+        <div class="stat"><div class="label">Par</div><div class="value" id="statPar">–</div><div class="hint">scramble − 2</div></div>
+        <div class="stat"><div class="label">Points</div><div class="value" id="statPts">–</div><div class="hint">of 1,000</div></div>
+      </div>
+      <div class="about">
+        <h2 class="section-title">How it solves</h2>
+        <p><strong>Phase 1</strong> orients every corner and edge and brings the middle-slice edges home, reaching the subgroup &lt;U, D, R2, F2, L2, B2&gt;.</p>
+        <p><strong>Phase 2</strong> finishes the cube inside that subgroup. Both phases are IDA* over precomputed move and pruning tables.</p>
+        <p>Each cube is solved on <strong>three axes</strong> (U/D, F/B, R/L as the phase-1 axis) and the shortest of the three is kept. The search counts nodes, never the clock, so two runs write identical bytes.</p>
+        <p>Scrambles are 16–18 random moves; par is the scramble length minus two. A solution at or under par scores the full 1,000 points.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>Demo visualiser for the make.fun bounty “Build the best Rubik's Cube solver”. Practice cubes and answers are embedded; the page makes no network requests. The graded entry is <code>main.ts</code> at the repository root.</footer>
+</div>
+<script>
+'use strict';
+/* Data: the practice set and the shipped solver's answers (500M-node run). */
+const INSTANCES = [
+  { id: 'i001', par: 14, pts: 812.5, sol: "B2 U B2 L D L2 U2 B L2 B2 D2 F2 B2 D' F2 D2" },
+  { id: 'i002', par: 15, pts: 698.6, sol: "L2 U D2 B R2 U R' B D2 B L B U2 D2 F2 L2 F L2 D2" },
+  { id: 'i003', par: 14, pts: 592.0, sol: "D F2 R' B D2 L U' R2 U' B2 R F' L2 U2 R2 F2 D2 B2 L2 D" },
+  { id: 'i004', par: 14, pts: 592.0, sol: "R2 B' R L' U' R' L' D' U2 L' B L B2 U2 R U2 R2 U2 L D2" },
+  { id: 'i005', par: 16, pts: 908.7, sol: "R2 B F' D' B2 D R D L2 F' R' B U2 D2 B' U2 B" },
+  { id: 'i006', par: 14, pts: 592.0, sol: "B' R F D B' U2 F' R U2 F' B2 U D2 R2 F2 B2 U' F2 U2 B2" },
+  { id: 'i007', par: 14, pts: 592.0, sol: "R F L' U' R F' R' B U F2 U2 F' U' F2 U R2 F2 L2 U2 D'" },
+  { id: 'i008', par: 15, pts: 698.6, sol: "F2 U R' U L' U2 L F2 B L' F D' F2 D R2 U' B2 R2 U2" },
+  { id: 'i009', par: 16, pts: 712.0, sol: "D B L' F2 B R F U R D B R U L2 U R2 F2 D L2 U'" },
+  { id: 'i010', par: 15, pts: 650.0, sol: "B R' U2 F L2 D2 F2 D2 F2 U B' R' L2 U' R2 F2 U' B2 D F2" },
+];
+const TOTAL_SCORE = 684838;
+const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- cubelet model (rotations verified against the kit's cube.mjs) ---------- */
+const DIR_VEC = { U: [0, 1, 0], D: [0, -1, 0], R: [1, 0, 0], L: [-1, 0, 0], F: [0, 0, 1], B: [0, 0, -1] };
+const VEC_DIR = (v) => (v[1] === 1 ? 'U' : v[1] === -1 ? 'D' : v[0] === 1 ? 'R' : v[0] === -1 ? 'L' : v[2] === 1 ? 'F' : 'B');
+const RX_P = ([x, y, z]) => [x, -z, y];
+const RX_M = ([x, y, z]) => [x, z, -y];
+const RY_P = ([x, y, z]) => [z, y, -x];
+const RY_M = ([x, y, z]) => [-z, y, x];
+const RZ_P = ([x, y, z]) => [-y, x, z];
+const RZ_M = ([x, y, z]) => [y, -x, z];
+/* face -> [axis index, layer value, integer quarter-turn rotation, float angle sign about its axis] */
+const FACE_DEF = {
+  U: [1, 1, RY_M, -1], D: [1, -1, RY_P, 1],
+  R: [0, 1, RX_M, -1], L: [0, -1, RX_P, 1],
+  F: [2, 1, RZ_M, -1], B: [2, -1, RZ_P, 1],
+};
+const AXIS_VEC = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+function solvedCubelets() {
+  const out = [];
+  for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+    const s = {};
+    if (x === 1) s.R = 'R'; if (x === -1) s.L = 'L';
+    if (y === 1) s.U = 'U'; if (y === -1) s.D = 'D';
+    if (z === 1) s.F = 'F'; if (z === -1) s.B = 'B';
+    out.push({ p: [x, y, z], s });
+  }
+  return out;
+}
+function parseMoves(str) {
+  return str.trim().split(/\s+/).map((tok) => ({
+    face: tok[0],
+    power: tok.length === 1 ? 0 : tok[1] === '2' ? 1 : 2,
+    name: tok,
+  }));
+}
+function invertMoves(moves) {
+  return moves.slice().reverse().map((m) => ({
+    face: m.face,
+    power: m.power === 1 ? 1 : m.power === 0 ? 2 : 0,
+    name: m.face + (m.power === 1 ? '2' : m.power === 0 ? "'" : ''),
+  }));
+}
+function applyMoveInstant(cls, move) {
+  const [ai, val, rot] = FACE_DEF[move.face];
+  const times = move.power + 1;
+  for (let t = 0; t < times; t++) {
+    for (const c of cls) {
+      if (c.p[ai] !== val) continue;
+      c.p = rot(c.p);
+      const ns = {};
+      for (const [d, col] of Object.entries(c.s)) ns[VEC_DIR(rot(DIR_VEC[d]))] = col;
+      c.s = ns;
+    }
+  }
+}
+/* Rotate a vector about an axis by an angle (Rodrigues), for smooth animation. */
+function rotVec(v, axis, angle) {
+  const [ax, ay, az] = axis;
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const dot = ax * v[0] + ay * v[1] + az * v[2];
+  const cx = ay * v[2] - az * v[1], cy = az * v[0] - ax * v[2], cz = ax * v[1] - ay * v[0];
+  return [
+    v[0] * c + cx * s + ax * dot * (1 - c),
+    v[1] * c + cy * s + ay * dot * (1 - c),
+    v[2] * c + cz * s + az * dot * (1 - c),
+  ];
+}
+const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+/* ---------- 3D renderer ---------- */
+const COLORS = { U: '#ffffff', D: '#ffcf00', R: '#c8102e', L: '#ff6a00', F: '#009444', B: '#0047bb' };
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
+  const g = Math.min(255, Math.round(((n >> 8) & 255) * f));
+  const b = Math.min(255, Math.round((n & 255) * f));
+  return `rgb(${r},${g},${b})`;
+}
+// Test hook: draw() records the depth order it painted in, so a headless
+// run can assert far-to-near ordering (no tile popping over a nearer one).
+if (typeof window !== 'undefined') window.__demoTest = { lastDepths: [], renderer: 'unknown', anim: null };
+
+const canvas = document.getElementById('cube');
+/* ctx stays null in WebGL mode: a canvas can only ever have one context
+   type, so the 2D context is created only when WebGL is unavailable. */
+let ctx = null;
+let cssSize = 640;
+function fitCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cssSize = Math.max(280, rect.width);
+  canvas.width = Math.round(cssSize * dpr);
+  canvas.height = Math.round(cssSize * dpr);
+  if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', fitCanvas);
+
+const view = { az: -0.6, el: 0.42, tAz: -0.6, tEl: 0.42, velAz: 0, velEl: 0, dragging: false, lastX: 0, lastY: 0, lastMoveAt: 0 };
+const HOME_VIEW = { az: -0.6, el: 0.42 };
+
+function draw2D(cubelets, anim) {
+  const w = cssSize, cx = w / 2, cy = w / 2;
+  const scale = w / 5.4;
+  const PERS = 7;
+  ctx.clearRect(0, 0, w, w);
+  const ca = Math.cos(view.az), sa = Math.sin(view.az);
+  const ce = Math.cos(view.el), se = Math.sin(view.el);
+  const toView = ([x, y, z]) => {
+    const x1 = x * ca + z * sa, z1 = -x * sa + z * ca;
+    const y2 = y * ce - z1 * se, z2 = y * se + z1 * ce;
+    return [x1, y2, z2];
+  };
+  const project = (wp) => {
+    const v = toView(wp);
+    const s = PERS / Math.max(1, PERS - v[2]);
+    return { x: cx + v[0] * s * scale, y: cy - v[1] * s * scale, z: v[2] };
+  };
+  // Soft floor shadow under the cube.
+  ctx.save();
+  ctx.translate(cx, cy + scale * 2.05);
+  ctx.scale(1, 0.26);
+  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, scale * 1.85);
+  grad.addColorStop(0, 'rgba(0,0,0,0.42)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(0, 0, scale * 1.85, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // Light from the top-left-front, in view space; shading follows the
+  // rotated normal, so a face's brightness changes as it turns.
+  const LIGHT = [-0.32, 0.82, 0.48];
+  const lightLen = Math.hypot(LIGHT[0], LIGHT[1], LIGHT[2]);
+  const L = [LIGHT[0] / lightLen, LIGHT[1] / lightLen, LIGHT[2] / lightLen];
+  const animAngle = (anim && isFinite(anim.angle)) ? anim.angle : 0;
+  const faceFrame = (c, d) => {
+    let p = c.p, n = DIR_VEC[d];
+    let t1 = Math.abs(n[0]) === 1 ? [0, 1, 0] : [1, 0, 0];
+    let t2 = Math.abs(n[2]) === 1 ? [0, 1, 0] : [0, 0, 1];
+    if (anim) {
+      const [ai, val] = FACE_DEF[anim.move.face];
+      if (c.p[ai] === val) {
+        const axis = AXIS_VEC[ai];
+        p = rotVec(c.p, axis, animAngle);
+        n = rotVec(n, axis, animAngle);
+        t1 = rotVec(t1, axis, animAngle);
+        t2 = rotVec(t2, axis, animAngle);
+      }
+    }
+    return { p, n, t1, t2 };
+  };
+  const quadPts = (center, t1, t2, half) => {
+    const pts = [];
+    let maxZ = -Infinity, cz = 0;
+    for (const [a, b] of [[-half, -half], [half, -half], [half, half], [-half, half]]) {
+      const wp = [center[0] + t1[0] * a + t2[0] * b, center[1] + t1[1] * a + t2[1] * b, center[2] + t1[2] * a + t2[2] * b];
+      const pr = project(wp);
+      pts.push([pr.x, pr.y]);
+      if (pr.z > maxZ) maxZ = pr.z;
+      cz += pr.z;
+    }
+    return { pts, maxZ, centerZ: cz / 4 };
+  };
+  const plainPath = (pts) => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+  };
+  const roundedPath = (pts, r) => {
+    ctx.beginPath();
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const prev = pts[(i + n - 1) % n], cur = pts[i], next = pts[(i + 1) % n];
+      const d1 = [cur[0] - prev[0], cur[1] - prev[1]], d2 = [next[0] - cur[0], next[1] - cur[1]];
+      const l1 = Math.hypot(d1[0], d1[1]) || 1, l2 = Math.hypot(d2[0], d2[1]) || 1;
+      const rr = Math.min(r, l1 * 0.28, l2 * 0.28);
+      const p1 = [cur[0] - d1[0] / l1 * rr, cur[1] - d1[1] / l1 * rr];
+      const p2 = [cur[0] + d2[0] / l2 * rr, cur[1] + d2[1] / l2 * rr];
+      if (i === 0) ctx.moveTo(p1[0], p1[1]); else ctx.lineTo(p1[0], p1[1]);
+      ctx.quadraticCurveTo(cur[0], cur[1], p2[0], p2[1]);
+    }
+    ctx.closePath();
+  };
+  // --- solid black cubie bodies first, so gaps read as seams, never as holes ---
+  const bodies = [];
+  for (const c of cubelets) {
+    for (const d of ['U', 'D', 'R', 'L', 'F', 'B']) {
+      const { p, n, t1, t2 } = faceFrame(c, d);
+      const nv = toView(n);
+      if (nv[2] <= 0.02) continue;
+      const center = [p[0] + n[0] * 0.47, p[1] + n[1] * 0.47, p[2] + n[2] * 0.47];
+      const q = quadPts(center, t1, t2, 0.5);
+      bodies.push({ pts: q.pts, depth: q.centerZ });
+    }
+  }
+  bodies.sort((a, b) => a.depth - b.depth);
+  ctx.lineJoin = 'round';
+  for (const b of bodies) { plainPath(b.pts); ctx.fillStyle = '#0a0c11'; ctx.fill(); }
+  // --- stickers, sorted by their own true depth ---
+  // Still: one rounded sticker, ordered by its closest corner (the point
+  // that actually wins at an overlap). Turning: each sticker is split into
+  // 3x3 tiles, each tile ordered by its own centre depth, so a layer
+  // sweeping through its neighbours is occluded tile by tile instead of
+  // as one slab that pops over or under everything at once.
+  const tiles = [];
+  for (const c of cubelets) {
+    for (const [d, col] of Object.entries(c.s)) {
+      const { p, n, t1, t2 } = faceFrame(c, d);
+      const nv = toView(n);
+      if (nv[2] <= 0.02) continue;
+      const diff = Math.max(0, nv[0] * L[0] + nv[1] * L[1] + nv[2] * L[2]);
+      const fill = shade(COLORS[col], 0.80 + 0.20 * diff);
+      const center = [p[0] + n[0] * 0.5, p[1] + n[1] * 0.5, p[2] + n[2] * 0.5];
+      if (anim) {
+        const step = 0.88 / 3;
+        for (let iu = 0; iu < 3; iu++) for (let iv = 0; iv < 3; iv++) {
+          const a0 = -0.44 + iu * step, b0 = -0.44 + iv * step;
+          const tc = [center[0] + t1[0] * (a0 + step / 2) + t2[0] * (b0 + step / 2), center[1] + t1[1] * (a0 + step / 2) + t2[1] * (b0 + step / 2), center[2] + t1[2] * (a0 + step / 2) + t2[2] * (b0 + step / 2)];
+          const q = quadPts(tc, t1, t2, step / 2);
+          tiles.push({ pts: q.pts, depth: q.centerZ, centerZ: q.centerZ, fill, rounded: false });
+        }
+      } else {
+        const q = quadPts(center, t1, t2, 0.44);
+        tiles.push({ pts: q.pts, depth: q.maxZ, centerZ: q.centerZ, fill, rounded: true });
+      }
+    }
+  }
+  tiles.sort((a, b) => (a.depth - b.depth) || ((a.centerZ || 0) - (b.centerZ || 0)));
+  if (typeof window !== 'undefined' && window.__demoTest) window.__demoTest.lastDepths = tiles.map(t => t.depth);
+  for (const t of tiles) {
+    if (t.rounded) {
+      roundedPath(t.pts, 7);
+      ctx.fillStyle = t.fill; ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.save(); roundedPath(t.pts, 7); ctx.clip();
+      const g = ctx.createLinearGradient(t.pts[0][0], t.pts[0][1], t.pts[2][0], t.pts[2][1]);
+      g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(0.55, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, w); ctx.restore();
+    } else {
+      plainPath(t.pts); ctx.fillStyle = t.fill; ctx.fill();
+    }
+  }
+}
+
+
+
+/* ---------- WebGL renderer (depth-buffered) ---------- */
+/* The 2D painter's algorithm above is kept as draw2D() fallback. During a
+   layer turn a rotating sticker and a neighbouring sticker overlap with
+   each half on opposite sides of the other, so no per-piece sort order is
+   ever correct mid-turn. WebGL's depth buffer resolves occlusion per
+   pixel, so the turn is correct at every angle. */
+let gl = null;
+let glBuf = null;
+const glLoc = {};
+const LIGHT_V = [-0.32, 0.82, 0.48];
+const LIGHT_LEN = Math.hypot(LIGHT_V[0], LIGHT_V[1], LIGHT_V[2]);
+const LV = [LIGHT_V[0] / LIGHT_LEN, LIGHT_V[1] / LIGHT_LEN, LIGHT_V[2] / LIGHT_LEN];
+
+function glShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('shader: ' + gl.getShaderInfoLog(s));
+  return s;
+}
+function initGL() {
+  // Probe on a throwaway canvas first: once a real canvas has a WebGL
+  // context it can never get a 2D one, so only take the real context when
+  // WebGL is known to work here.
+  let probe = null;
+  try { probe = document.createElement('canvas').getContext('webgl'); } catch (e) { probe = null; }
+  if (!probe) return false;
+  try {
+    gl = canvas.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+  } catch (e) { gl = null; }
+  if (!gl) return false;
+  const vs = [
+    'attribute vec3 aPos; attribute vec3 aColor; attribute vec2 aUV; attribute float aKind;',
+    'uniform mat4 uMVP; varying vec3 vColor; varying vec2 vUV; varying float vKind;',
+    'void main(){ vColor = aColor; vUV = aUV; vKind = aKind; gl_Position = uMVP * vec4(aPos, 1.0); }',
+  ].join('\n');
+  const fs = [
+    'precision mediump float; varying vec3 vColor; varying vec2 vUV; varying float vKind;',
+    'void main(){',
+    '  if (vKind > 1.5) {',
+    '    float r = length(vUV - 0.5) * 2.0;',
+    '    float a = 0.42 * (1.0 - smoothstep(0.55, 1.0, r));',
+    '    gl_FragColor = vec4(0.0, 0.0, 0.0, a);',
+    '  } else {',
+    '    if (vKind > 0.5) {',
+    '      vec2 q = abs(vUV - 0.5) - vec2(0.41);',
+    '      float d = length(max(q, 0.0)) - 0.09;',
+    '      if (d > 0.0) discard;',
+    '    }',
+    '    float hi = 0.07 * (1.0 - vUV.x) * vUV.y;',
+    '    gl_FragColor = vec4(vColor + vec3(hi), 1.0);',
+    '  }',
+    '}',
+  ].join('\n');
+  const prog = gl.createProgram();
+  gl.attachShader(prog, glShader(gl.VERTEX_SHADER, vs));
+  gl.attachShader(prog, glShader(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  glLoc.uMVP = gl.getUniformLocation(prog, 'uMVP');
+  glBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, glBuf);
+  const stride = 9 * 4;
+  const setup = (name, size, off) => {
+    const loc = gl.getAttribLocation(prog, name);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, off * 4);
+  };
+  setup('aPos', 3, 0);
+  setup('aColor', 3, 3);
+  setup('aUV', 2, 6);
+  setup('aKind', 1, 8);
+  return true;
+}
+
+function mat4Mul(a, b) {
+  const o = new Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    let s = 0;
+    for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+    o[c * 4 + r] = s;
+  }
+  return o;
+}
+function mat4Perspective(fovY, aspect, near, far) {
+  const f = 1 / Math.tan(fovY / 2), nf = 1 / (near - far);
+  return [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0];
+}
+/* 3x3 rotation matrix (row-major) from axis-angle, Rodrigues. */
+function rotMat3(axis, angle) {
+  const [ax, ay, az] = axis, c = Math.cos(angle), s = Math.sin(angle), C = 1 - c;
+  return [
+    [c + ax * ax * C, ax * ay * C - az * s, ax * az * C + ay * s],
+    [ay * ax * C + az * s, c + ay * ay * C, ay * az * C - ax * s],
+    [az * ax * C - ay * s, az * ay * C + ax * s, c + az * az * C],
+  ];
+}
+function mat4FromRot3(R) {
+  return [R[0][0], R[1][0], R[2][0], 0, R[0][1], R[1][1], R[2][1], 0, R[0][2], R[1][2], R[2][2], 0, 0, 0, 0, 1];
+}
+/* View rotation Rx(el) * Ry(az), same convention as the 2D toView(). */
+function viewRot3() {
+  const ca = Math.cos(view.az), sa = Math.sin(view.az);
+  const ce = Math.cos(view.el), se = Math.sin(view.el);
+  return [
+    [ca, 0, sa],
+    [se * sa, ce, -se * ca],
+    [-ce * sa, se, ce * ca],
+  ];
+}
+function viewMat4() {
+  const R = viewRot3();
+  return [R[0][0], R[1][0], R[2][0], 0, R[0][1], R[1][1], R[2][1], 0, R[0][2], R[1][2], R[2][2], 0, 0, 0, -7, 1];
+}
+function shadeRGB(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  return [
+    Math.min(1, ((n >> 16) & 255) / 255 * f),
+    Math.min(1, ((n >> 8) & 255) / 255 * f),
+    Math.min(1, (n & 255) / 255 * f),
+  ];
+}
+const ID3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+/* Corners ordered (-,-), (-,+), (+,+), (+,-): winding normal is t2 x t1,
+   i.e. outward for the t1/t2 basis used here. kind: 0 body, 1 sticker, 2 shadow. */
+function glPushQuad(A, center, t1, t2, half, color, kind, n) {
+  /* Winding must be CCW seen from outside (normal +n). The corner order
+     (-,-),(-,+),(+,+) has normal t2 x t1; if t1 x t2 points along +n
+     instead, the order has to flip, or backface culling eats the face. */
+  const cross = [
+    t1[1] * t2[2] - t1[2] * t2[1],
+    t1[2] * t2[0] - t1[0] * t2[2],
+    t1[0] * t2[1] - t1[1] * t2[0],
+  ];
+  const flip = n && (cross[0] * n[0] + cross[1] * n[1] + cross[2] * n[2]) > 0;
+  const corners = flip
+    ? [[-half, -half], [half, -half], [half, half], [-half, half]]
+    : [[-half, -half], [-half, half], [half, half], [half, -half]];
+  const uvs = flip ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
+  const idx = [0, 1, 2, 0, 2, 3];
+  const verts = corners.map(([a, b]) => [
+    center[0] + t1[0] * a + t2[0] * b,
+    center[1] + t1[1] * a + t2[1] * b,
+    center[2] + t1[2] * a + t2[2] * b,
+  ]);
+  for (const i of idx) {
+    A.pos.push(verts[i][0], verts[i][1], verts[i][2]);
+    A.col.push(color[0], color[1], color[2]);
+    A.uv.push(uvs[i][0], uvs[i][1]);
+    A.kind.push(kind);
+  }
+}
+function glBuildGroup(cubelets, anim, wantRotating, R3, M3) {
+  const A = { pos: [], col: [], uv: [], kind: [] };
+  const hasAnim = !!anim;
+  const [ai, val] = hasAnim ? FACE_DEF[anim.move.face] : [-1, 0];
+  const applyM3 = (v) => [
+    M3[0][0] * v[0] + M3[0][1] * v[1] + M3[0][2] * v[2],
+    M3[1][0] * v[0] + M3[1][1] * v[1] + M3[1][2] * v[2],
+    M3[2][0] * v[0] + M3[2][1] * v[1] + M3[2][2] * v[2],
+  ];
+  for (const c of cubelets) {
+    const rotating = hasAnim && c.p[ai] === val;
+    if (rotating !== wantRotating) continue;
+    for (const d of ['U', 'D', 'R', 'L', 'F', 'B']) {
+      const n = DIR_VEC[d];
+      const t1 = Math.abs(n[0]) === 1 ? [0, 1, 0] : [1, 0, 0];
+      const t2 = Math.abs(n[2]) === 1 ? [0, 1, 0] : [0, 0, 1];
+      const center = [c.p[0] + n[0] * 0.485, c.p[1] + n[1] * 0.485, c.p[2] + n[2] * 0.485];
+      glPushQuad(A, center, t1, t2, 0.495, [0.039, 0.047, 0.067], 0, n);
+    }
+    for (const [d, colName] of Object.entries(c.s)) {
+      const n = DIR_VEC[d];
+      const t1 = Math.abs(n[0]) === 1 ? [0, 1, 0] : [1, 0, 0];
+      const t2 = Math.abs(n[2]) === 1 ? [0, 1, 0] : [0, 0, 1];
+      // Shading follows the rotated normal, in view space, as in draw2D().
+      const nv0 = applyM3(n);
+      const nv = [
+        R3[0][0] * nv0[0] + R3[0][1] * nv0[1] + R3[0][2] * nv0[2],
+        R3[1][0] * nv0[0] + R3[1][1] * nv0[1] + R3[1][2] * nv0[2],
+        R3[2][0] * nv0[0] + R3[2][1] * nv0[1] + R3[2][2] * nv0[2],
+      ];
+      const diff = Math.max(0, nv[0] * LV[0] + nv[1] * LV[1] + nv[2] * LV[2]);
+      const fill = shadeRGB(COLORS[colName], 0.80 + 0.20 * diff);
+      const center = [c.p[0] + n[0] * 0.5, c.p[1] + n[1] * 0.5, c.p[2] + n[2] * 0.5];
+      glPushQuad(A, center, t1, t2, 0.44, fill, 1, n);
+    }
+  }
+  return A;
+}
+function glShadowGroup() {
+  const A = { pos: [], col: [], uv: [], kind: [] };
+  glPushQuad(A, [0, -2.05, 0], [1, 0, 0], [0, 0, 1], 1.85, [0, 0, 0], 2, [0, 1, 0]);
+  return A;
+}
+function glDrawGroup(A, mvp, depthWrite) {
+  const n = A.pos.length / 3;
+  if (!n) return;
+  const data = new Float32Array(n * 9);
+  for (let i = 0; i < n; i++) {
+    data[i * 9 + 0] = A.pos[i * 3 + 0];
+    data[i * 9 + 1] = A.pos[i * 3 + 1];
+    data[i * 9 + 2] = A.pos[i * 3 + 2];
+    data[i * 9 + 3] = A.col[i * 3 + 0];
+    data[i * 9 + 4] = A.col[i * 3 + 1];
+    data[i * 9 + 5] = A.col[i * 3 + 2];
+    data[i * 9 + 6] = A.uv[i * 2 + 0];
+    data[i * 9 + 7] = A.uv[i * 2 + 1];
+    data[i * 9 + 8] = A.kind[i];
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, glBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+  gl.uniformMatrix4fv(glLoc.uMVP, false, new Float32Array(mvp));
+  gl.depthMask(depthWrite);
+  gl.drawArrays(gl.TRIANGLES, 0, n);
+  gl.depthMask(true);
+}
+function drawGL(cubelets, anim) {
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0x17 / 255, 0x1c / 255, 0x24 / 255, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.enable(gl.CULL_FACE);
+  gl.cullFace(gl.BACK);
+  const P = mat4Perspective(40 * Math.PI / 180, 1, 0.1, 100);
+  const V = viewMat4();
+  const R3 = viewRot3();
+  const PV = mat4Mul(P, V);
+  glDrawGroup(glShadowGroup(), PV, false);
+  glDrawGroup(glBuildGroup(cubelets, anim, false, R3, ID3), PV, true);
+  const ang = (anim && isFinite(anim.angle)) ? anim.angle : 0;
+  const M3 = anim ? rotMat3(AXIS_VEC[FACE_DEF[anim.move.face][0]], ang) : ID3;
+  glDrawGroup(glBuildGroup(cubelets, anim, true, R3, M3), mat4Mul(PV, mat4FromRot3(M3)), true);
+}
+
+let glOK = false;
+try { glOK = initGL(); } catch (e) { glOK = false; gl = null; }
+if (!glOK) ctx = canvas.getContext('2d');
+if (typeof window !== 'undefined' && window.__demoTest) window.__demoTest.renderer = glOK ? 'webgl' : 'canvas2d';
+
+/* ---------- playback engine ---------- */
+const state = {
+  idx: 0,
+  cubelets: solvedCubelets(),
+  mode: 'scrambled', // 'solved' | 'scrambled' | 'mid'
+  segment: null, // null | { kind: 'scramble'|'solve', moves: Move[] }
+  at: 0, // moves completed in the segment
+  playing: false,
+  anim: null, // { move, start, dur, angle }
+  nextAt: 0,
+  fading: false,
+  lastInteractAt: 0,
+};
+let solutionMoves = [];
+let scrambleMoves = [];
+
+const $ = (id) => document.getElementById(id);
+const stageEl = $('stage'), statsEl = $('stats'), moveListEl = $('moveList');
+const barEl = $('bar'), nowEl = $('nowMove'), stepEl = $('stepLabel');
+barEl.style.transition = 'none';
+
+function scrambledCubelets(solMoves) {
+  const cls = solvedCubelets();
+  for (const m of invertMoves(solMoves)) applyMoveInstant(cls, m);
+  return cls;
+}
+function renderMoveList(moves) {
+  moveListEl.innerHTML = '';
+  for (const m of moves) {
+    const span = document.createElement('span');
+    span.className = 'move';
+    span.textContent = m.name;
+    moveListEl.appendChild(span);
+  }
+}
+function syncMoveList() {
+  const chips = moveListEl.children;
+  for (let i = 0; i < chips.length; i++) {
+    chips[i].classList.toggle('done', state.segment !== null && i < state.at);
+    chips[i].classList.toggle('active', state.segment !== null && i === state.at && state.at < state.segment.moves.length);
+  }
+}
+function syncReadout() {
+  if (state.segment && state.at < state.segment.moves.length) {
+    nowEl.textContent = state.segment.moves[state.at].name;
+    stepEl.textContent = `Step ${state.at + 1} / ${state.segment.moves.length} · ${state.segment.kind === 'solve' ? 'solving' : 'scrambling'}`;
+  } else if (state.segment) {
+    nowEl.textContent = state.segment.kind === 'solve' ? 'Solved' : 'Scrambled';
+    stepEl.textContent = `${state.segment.moves.length} moves`;
+  } else {
+    nowEl.textContent = state.mode === 'solved' ? 'Solved' : 'Scrambled';
+    stepEl.textContent = `${solutionMoves.length} moves to solve`;
+  }
+}
+function syncButtons() {
+  $('btnSolve').disabled = state.playing || state.fading || state.anim !== null || state.mode === 'solved';
+  $('btnScramble').disabled = state.playing || state.fading || state.anim !== null;
+  $('btnPlay').disabled = state.fading;
+  $('btnPlay').textContent = state.playing ? 'Pause' : 'Play';
+  $('btnStep').disabled = state.playing || state.fading || state.anim !== null || (!state.segment && state.mode === 'solved');
+}
+function syncAll() { syncMoveList(); syncReadout(); syncButtons(); }
+
+function fadeSwap(fn) {
+  state.fading = true;
+  syncButtons();
+  stageEl.classList.add('fading');
+  statsEl.classList.add('fading');
+  moveListEl.classList.add('fading');
+  setTimeout(() => {
+    fn();
+    stageEl.classList.remove('fading');
+    statsEl.classList.remove('fading');
+    moveListEl.classList.remove('fading');
+    state.fading = false;
+    syncAll();
+  }, REDUCED ? 10 : 200);
+}
+
+function startSegment(kind) {
+  const moves = kind === 'solve' ? solutionMoves : scrambleMoves;
+  state.segment = { kind, moves };
+  state.at = 0;
+  state.playing = true;
+  state.nextAt = performance.now() + 120;
+  renderMoveList(moves);
+  syncAll();
+}
+function ensureStateThen(kind, fromMode) {
+  if (state.mode === fromMode && !state.segment) { startSegment(kind); return; }
+  fadeSwap(() => {
+    state.segment = null;
+    state.playing = false;
+    state.anim = null;
+    state.cubelets = fromMode === 'scrambled' ? scrambledCubelets(solutionMoves) : solvedCubelets();
+    state.mode = fromMode;
+    startSegment(kind);
+  });
+}
+function onSolve() {
+  if (state.playing || state.fading || state.anim !== null) return;
+  if (state.segment && state.segment.kind === 'solve' && state.at < state.segment.moves.length) {
+    state.playing = true;
+    state.nextAt = performance.now() + 120;
+    syncAll();
+    return;
+  }
+  if (state.mode === 'scrambled' && !state.segment) { startSegment('solve'); return; }
+  ensureStateThen('solve', 'scrambled');
+}
+function onScramble() {
+  if (state.playing || state.fading || state.anim !== null) return;
+  if (state.segment && state.segment.kind === 'scramble' && state.at < state.segment.moves.length) {
+    state.playing = true;
+    state.nextAt = performance.now() + 120;
+    syncAll();
+    return;
+  }
+  if (state.mode === 'solved' && !state.segment) { startSegment('scramble'); return; }
+  ensureStateThen('scramble', 'solved');
+}
+function onPlayPause() {
+  if (state.fading) return;
+  if (state.playing) { state.playing = false; syncAll(); return; }
+  if (state.segment && state.at < state.segment.moves.length) {
+    state.playing = true;
+    state.nextAt = performance.now() + 120;
+    syncAll();
+    return;
+  }
+  state.segment = null;
+  if (state.mode === 'scrambled') startSegment('solve');
+  else if (state.mode === 'solved') startSegment('scramble');
+}
+function onStep() {
+  if (state.playing || state.fading || state.anim !== null) return;
+  if (!state.segment || state.at >= state.segment.moves.length) {
+    state.segment = null;
+    if (state.mode === 'scrambled') startSegment('solve');
+    else if (state.mode === 'solved') startSegment('scramble');
+    else return;
+    state.playing = false;
+  }
+  beginMove(state.segment.moves[state.at]);
+}
+function beginMove(move) {
+  if (!move) return;
+  const [, , , sign] = FACE_DEF[move.face];
+  const target = sign * (move.power === 0 ? Math.PI / 2 : move.power === 1 ? Math.PI : -Math.PI / 2);
+  const dur = REDUCED ? 120 : move.power === 1 ? 340 : 260;
+  state.anim = { move, start: performance.now(), dur, target, angle: 0 };
+  syncReadout();
+  syncButtons(); // Step/Solve stay disabled until this move commits
+}
+function commitMove() {
+  const { move } = state.anim;
+  applyMoveInstant(state.cubelets, move);
+  state.anim = null;
+  state.at++;
+  if (state.at >= state.segment.moves.length) {
+    state.mode = state.segment.kind === 'solve' ? 'solved' : 'scrambled';
+    state.playing = false;
+  }
+  syncAll();
+}
+
+/* ---------- instance switching ---------- */
+function tweenNumber(el, from, to, format, dur = 450) {
+  if (REDUCED || from === to) { el.textContent = format(to); return; }
+  const start = performance.now();
+  const tick = (now) => {
+    const t = Math.min(1, (now - start) / dur);
+    el.textContent = format(from + (to - from) * easeOutCubic(t));
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+let currentPts = 0, currentLen = 0, currentPar = 0;
+function selectInstance(i, animate = true) {
+  const inst = INSTANCES[i];
+  state.idx = i;
+  solutionMoves = parseMoves(inst.sol);
+  scrambleMoves = invertMoves(solutionMoves);
+  document.querySelectorAll('#chips .chip').forEach((c, k) => c.setAttribute('aria-pressed', String(k === i)));
+  const apply = () => {
+    state.segment = null;
+    state.playing = false;
+    state.anim = null;
+    state.cubelets = scrambledCubelets(solutionMoves);
+    state.mode = 'scrambled';
+    renderMoveList(solutionMoves);
+    const lenEl = $('statLen'), parEl = $('statPar'), ptsEl = $('statPts');
+    tweenNumber(lenEl, currentLen, solutionMoves.length, (v) => String(Math.round(v)));
+    tweenNumber(parEl, currentPar, inst.par, (v) => String(Math.round(v)));
+    tweenNumber(ptsEl, currentPts, inst.pts, (v) => v.toFixed(1));
+    currentLen = solutionMoves.length; currentPar = inst.par; currentPts = inst.pts;
+    syncAll();
+  };
+  if (animate) fadeSwap(apply); else apply();
+}
+
+/* ---------- chips ---------- */
+INSTANCES.forEach((inst, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'chip';
+  b.textContent = inst.id;
+  b.setAttribute('aria-pressed', 'false');
+  b.addEventListener('click', () => { if (!state.fading && state.idx !== i) selectInstance(i); });
+  $('chips').appendChild(b);
+});
+
+/* ---------- buttons, keys, drag ---------- */
+$('btnSolve').addEventListener('click', onSolve);
+$('btnScramble').addEventListener('click', onScramble);
+$('btnPlay').addEventListener('click', onPlayPause);
+$('btnStep').addEventListener('click', onStep);
+$('btnReset').addEventListener('click', () => { view.tAz = HOME_VIEW.az; view.tEl = HOME_VIEW.el; view.lastInteractAt = performance.now(); });
+window.addEventListener('keydown', (e) => {
+  if (e.target && (e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT')) return;
+  if (e.code === 'Space') { e.preventDefault(); onPlayPause(); }
+  else if (e.code === 'ArrowRight') { e.preventDefault(); onStep(); }
+});
+canvas.addEventListener('pointerdown', (e) => {
+  view.dragging = true; view.lastX = e.clientX; view.lastY = e.clientY;
+  view.velAz = 0; view.velEl = 0;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!view.dragging) return;
+  const dx = e.clientX - view.lastX, dy = e.clientY - view.lastY;
+  view.lastX = e.clientX; view.lastY = e.clientY;
+  view.tAz += dx * 0.005;
+  view.tEl = Math.max(-1.15, Math.min(1.15, view.tEl + dy * 0.005));
+  view.velAz = dx * 0.005; view.velEl = dy * 0.005;
+  view.lastInteractAt = performance.now();
+});
+const endDrag = () => { view.dragging = false; };
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+
+/* ---------- main loop ---------- */
+function frame(now) {
+  // view damping + inertia + gentle idle spin
+  if (!view.dragging) {
+    view.tAz += view.velAz; view.tEl = Math.max(-1.15, Math.min(1.15, view.tEl + view.velEl));
+    view.velAz *= 0.95; view.velEl *= 0.95;
+    if (!REDUCED && !state.playing && now - view.lastInteractAt > 2500) view.tAz += 0.0016;
+  }
+  view.az += (view.tAz - view.az) * 0.14;
+  view.el += (view.tEl - view.el) * 0.14;
+  // move animation
+  if (state.anim) {
+    const a = state.anim;
+    const t = Math.min(1, Math.max(0, (now - a.start) / a.dur));
+    a.angle = a.target * easeInOutCubic(t);
+    if (t >= 1) commitMove();
+  } else if (state.playing && state.segment && state.at < state.segment.moves.length && now >= state.nextAt) {
+    beginMove(state.segment.moves[state.at]);
+  }
+  // progress bar (rAF-driven, no CSS transition lag)
+  if (state.segment) {
+    const total = state.segment.moves.length;
+    const partial = state.anim ? easeInOutCubic(Math.min(1, Math.max(0, (now - state.anim.start) / state.anim.dur))) : 0;
+    barEl.style.transform = `scaleX(${(state.at + partial) / total})`;
+  } else {
+    barEl.style.transform = 'scaleX(0)';
+  }
+  if (typeof window !== 'undefined' && window.__demoTest) {
+    window.__demoTest.anim = state.anim ? { move: state.anim.move.name, t: Math.min(1, Math.max(0, (now - state.anim.start) / state.anim.dur)), angle: state.anim.angle } : null;
+  }
+  if (glOK) drawGL(state.cubelets, state.anim); else draw2D(state.cubelets, state.anim);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- init ---------- */
+fitCanvas();
+selectInstance(0, false);
+tweenNumber($('totalScore'), 0, TOTAL_SCORE, (v) => Math.round(v).toLocaleString('en-US'), 900);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
